@@ -1,0 +1,23 @@
+# môi trường
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# bí mật
+.env
+
+# dữ liệu nặng (giữ lại vài ảnh mẫu nhỏ trong data/samples)
+data/raw/
+data/test_sets/*/*.jpg
+!data/samples/
+
+# output sinh ra khi chạy
+reports/figures/*.png
+*.log
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
