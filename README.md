@@ -14,6 +14,7 @@ python app.py
 
 ## Cấu trúc thư mục
 
+```text
 Project_I_OMR/
 ├── README.md                  # mô tả, cách cài, cách chạy demo, kết quả
 ├── requirements.txt           # opencv-python, numpy, matplotlib, gradio
@@ -59,6 +60,6 @@ Project_I_OMR/
 └── reports/
     ├── figures/               # ảnh keypoints, matches, overlay kết quả
     └── results.csv
-
+```
 
 ## Kết quả
