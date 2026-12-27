@@ -21,5 +21,5 @@ def preprocess(img, blur):
   # tang contrast (optional - bo sung neu image thresholding van chua hieu qua)
 
   # nhi phan anh thanh den trang <-> image thresholding
-  retval, img_thresh = cv2.threshold(img, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 11, 7)
+  img_thresh = cv2.adaptiveThreshold(img, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 31, 7)
   return img_thresh

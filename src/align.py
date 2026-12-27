@@ -7,31 +7,32 @@ import matplotlib.pyplot as plt
 def img_align(scanned_img, template_img, detector):
   # 1. find keypoints in both images: sift/orb
   if detector == "orb":
-    max_num_features = 500
+    max_num_features = 5000
     orb = cv2.ORB_create(max_num_features)
     keypoints1, descriptors1 = orb.detectAndCompute(scanned_img, None)
     keypoints2, descriptors2 = orb.detectAndCompute(template_img, None)
 
     #display
-    scanned_img_display = cv2.drawKeypoints(scanned_img, keypoints1, outImage = np.array([]), color = (255,0,0), flags=cv2.DRAW_MATCHES_DRAW_RICH_KEYPOINTS)
+    scanned_img_display = cv2.drawKeypoints(scanned_img, keypoints1, outImage = np.array([]), color = (255,0,0), flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
 
-    template_img_display = cv2.drawKeypoints(template_img, keypoints2, outImage = np.array([]), color = (255,0,0), flags=cv2.DRAW_MATCHES_DRAW_RICH_KEYPOINTS)
+    template_img_display = cv2.drawKeypoints(template_img, keypoints2, outImage = np.array([]), color = (255,0,0), flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
 
     plt.figure(figsize=[20,10])
-    plt.subplot(121); plt.axis('off'); plt.imshow(scanned_img_display); plt.title("Template sheet");
-    plt.subplot(122); plt.axis('off'); plt.imshow(template_img_display); plt.title("Scanned sheet");
+    plt.subplot(121); plt.axis('off'); plt.imshow(scanned_img_display); plt.title("Scanned sheet");
+    plt.subplot(122); plt.axis('off'); plt.imshow(template_img_display); plt.title("Template sheet");
 
   elif detector == "sift":
     sift = cv2.SIFT_create()
     keypoints1, descriptors1 = sift.detectAndCompute(scanned_img, None)
     keypoints2, descriptors2 = sift.detectAndCompute(template_img, None)
 
-    scanned_img_display = cv2.drawKeypoints(scanned_img,keypoints1,scanned_img_display,flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
-    template_img_display = cv2.drawKeypoints(template_img,keypoints2,template_img_display,flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
+    scanned_img_display = cv2.drawKeypoints(scanned_img, keypoints1, None, flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
+    template_img_display = cv2.drawKeypoints(template_img, keypoints2, None, flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
 
   # 2. match keypoints
   # match features
-  matcher = cv2.DescriptorMatcher_create(cv2.DESCRIPTOR_MATCHER_BRUTEFORCE_HAMMING)
+  norm_type = cv2.NORM_L2 if detector == "sift" else cv2.NORM_HAMMING
+  matcher = cv2.BFMatcher(norm_type)
 
   #convert to list for sorting bcs tuples are immutable
   matches = list(matcher.match(descriptors1, descriptors2, None))
@@ -60,14 +61,15 @@ def img_align(scanned_img, template_img, detector):
     points2[i, :] = keypoints2[match.trainIdx].pt
 
   #find homography
-  h, mask = cv2.findHomography(points2, points1, cv2.RANSAC)
+  h, mask = cv2.findHomography(points1, points2, cv2.RANSAC)
 
   # 4. warp image
   #use homography to warp image
-  height, width, channels = template_img.shape
+  height, width = template_img.shape[:2]
   scanned_img_reg = cv2.warpPerspective(scanned_img, h, (width, height))
 
   # Display results
   plt.figure(figsize=[20, 10])
   plt.subplot(121);plt.imshow(template_img);plt.axis("off");plt.title("Template sheet")
   plt.subplot(122);plt.imshow(scanned_img_reg);plt.axis("off");plt.title("Scanned sheet")
+  return scanned_img_reg
