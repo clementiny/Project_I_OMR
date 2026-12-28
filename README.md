@@ -1,65 +1,153 @@
-# Project_I_OMR
-Bài tập Project I của sinh viên Hoàng Đặng Xuân Mỹ - MSSV: 202416295
+# Project_I_OMR: Chấm phiếu trắc nghiệm tự động
 
-Ứng dụng chấm điểm trắc nghiệm (mẫu câu trắc nghiệm 4 đáp án, chỉ chọn 1 đáp án đúng) tự động, sử dụng opencv và gradio để tạo demo
+Bài tập Project I. Sinh viên: Hoàng Đặng Xuân Mỹ, MSSV: 202416295
 
-Input: Ảnh phiếu trắc nghiệm của người điền, định dạng màu hoặc đen trắng
-Output: Ảnh phiếu trắc nghiệm của người điền sau khi được đánh dấu các câu đúng (xanh lá), câu sai (đỏ), kèm điểm số. 
+Chương trình đọc ảnh chụp hoặc scan phiếu trả lời trắc nghiệm (4 lựa chọn A/B/C/D, 1 đáp án đúng), so với đáp án chuẩn và tính điểm. Dự án dùng xử lý ảnh cổ điển với OpenCV, không huấn luyện mô hình; giao diện demo dùng Gradio.
+
+- **Đầu vào:** ảnh phiếu đã tô và file đáp án chuẩn.
+- **Đầu ra:** điểm số và ảnh phiếu được đánh dấu câu đúng (xanh lá), câu sai (đỏ), câu cần xem lại (vàng).
+
+## Quy trình xử lý
+
+```text
+Ảnh phiếu
+ → ảnh xám
+ → căn chỉnh về template (SIFT hoặc ORB → homography + RANSAC)
+ → làm mờ Gaussian → ngưỡng thích nghi (mực = đen, giấy = trắng)
+ → tính tỷ lệ mực trong từng ô theo layout.json
+ → phân loại từng câu
+ → chấm điểm → vẽ kết quả       
+```
+
+SIFT là phương pháp chính; ORB để dự phòng và so sánh.
+
+## Yêu cầu đối với ảnh đầu vào
+
+### Bắt buộc
+
+| Tiêu chí | Quy ước |
+|---|---|
+| Mẫu phiếu | Đúng mẫu `templates/template.png`: 40 câu, chia 3 cột (1–17, 18–34, 35–40). Mẫu khác sẽ không đọc được |
+| Số phiếu | Mỗi ảnh chứa đúng 1 phiếu |
+| Định dạng | `.jpg` hoặc `.png`, ảnh màu hoặc đen trắng. Ảnh `.heic` cần đổi sang `.jpg` trước |
+| Vùng nhìn thấy | Đủ 40 câu, không bị che hay cắt mất. Nên chụp đủ 4 mép giấy |
+| Mặt giấy | Phẳng, không gấp, cong hay nhàu, vì homography chỉ đúng với mặt phẳng |
+| Chiều ảnh | Không được lật gương (ảnh selfie). |
+
+### Cách tô phiếu
+
+- Tô kín và đậm 1 ô cho mỗi câu, bằng bút chì hoặc bút mực tối màu.
+- Không đánh dấu tick, gạch chéo hay khoanh tròn.
+- Muốn đổi đáp án thì tẩy sạch ô cũ. Ô bị gạch bỏ vẫn có thể được tính là đã tô.
+
+### Cách phân loại từng câu
+
+Tỷ lệ mực là phần pixel mực trong hình tròn bằng 70% bán kính ô, để bỏ qua viền in sẵn. Xét lần lượt từ trên xuống:
+
+| Trạng thái | Điều kiện | Ý nghĩa |
+|---|---|---|
+| `BLANK` | Ô đậm nhất < 0,5 | Bỏ trống |
+| `MULTIPLE` | Ô đậm thứ hai ≥ 0,5 và ≥ 60% ô đậm nhất | Tô nhiều ô |
+| `AMBIGUOUS` | Ô đậm nhất < 0,65 | Tô không rõ, cần xem lại |
+| `VALID` | Còn lại | Hợp lệ |
+
+Theo thiết kế, chỉ câu `VALID` và khớp đáp án mới được tính điểm. Các ngưỡng nằm trong `src/config.py`.
+
+### Hạn chế hiện tại
+
+- Chưa đọc số báo danh và mã đề; người dùng tự chọn file đáp án.
+- Chưa tự phát hiện ảnh căn chỉnh sai. Ảnh quá mờ hoặc sai mẫu phiếu có thể cho kết quả sai mà không báo lỗi.
+- Chưa xác định giới hạn về độ phân giải, góc chụp, độ nét và ánh sáng của ảnh đầu vào.
+
+## File đáp án
+
+Đặt trong `answer_keys/`, đủ 40 câu, mỗi câu một chữ in hoa A, B, C hoặc D:
+
+```json
+{"1": "B", "2": "A", "3": "B", "...": "..."}
+```
+
+`de_01.json` hiện là đáp án mẫu để thử chương trình.
 
 ## Cài đặt
-pip install -r requirements.txt
 
-## Cách chạy
-python app.py
+Đã chạy với Python 3.12 trên Windows.
+
+```powershell
+git clone https://github.com/clementiny/Project_I_OMR.git
+cd Project_I_OMR
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## Cách dùng
+
+Đọc các ô đã tô, chạy từ thư mục gốc (thay `phieu.jpg` bằng ảnh của bạn):
+
+```python
+import cv2
+from src.align import img_align
+from src.bubbles import read_sheet
+from src.config import TEMPLATE_PATH
+from src.layout import load_layout
+from src.preprocess import preprocess
+
+scan = cv2.imread("phieu.jpg", cv2.IMREAD_GRAYSCALE)
+template = cv2.imread(str(TEMPLATE_PATH), cv2.IMREAD_GRAYSCALE)
+
+aligned = img_align(scan, template, "sift")
+binary = preprocess(cv2.cvtColor(aligned, cv2.COLOR_GRAY2BGR), "gaussian")
+results = read_sheet(binary, load_layout())
+print(results[1])  # trạng thái, lựa chọn và tỷ lệ mực của câu 1
+```
+
+Khi đổi mẫu phiếu, thay `templates/template.png`, sửa các hằng số đầu file `scripts/measure_layout.py` và `N_QUESTIONS` trong `src/config.py`, rồi đo lại tọa độ:
+
+```powershell
+python scripts/measure_layout.py
+```
+
+Giao diện Gradio (`python app.py`) sẽ có khi hoàn thành `app.py`.
 
 ## Cấu trúc thư mục
 
 ```text
 Project_I_OMR/
-├── README.md                  # mô tả, cách cài, cách chạy demo, kết quả
-├── requirements.txt           # opencv-python, numpy, matplotlib, gradio
-├── .gitignore
-├── app.py                     # Gradio demo (mục 4), chạy: python app.py
-│
+├── app.py                     # giao diện Gradio
+├── requirements.txt
 ├── src/
-│   ├── __init__.py
-│   ├── config.py              # hằng số: threshold, số câu, số đáp án, đường dẫn
-│   ├── preprocess.py          # mục 1: grayscale, blur, threshold
-│   ├── align.py               # mục 1: ORB/SIFT, match, homography, warp
-│   ├── layout.py              # mục 2: đọc/ghi tọa độ ô đáp án (layout.json)
-│   ├── bubbles.py             # mục 3: cắt ROI, mask, fill_ratio, phân loại
-│   ├── grade.py               # mục 3: so đáp án chuẩn, tính điểm
-│   ├── visualize.py           # mục 3: vẽ viền xanh/đỏ/vàng lên phiếu
-│   └── pipeline.py            # nối các bước: ảnh vào → điểm + ảnh chấm ra
-│
+│   ├── config.py              # đường dẫn, số câu, các ngưỡng
+│   ├── preprocess.py          # ảnh xám, làm mờ, ngưỡng thích nghi
+│   ├── align.py               # SIFT/ORB, ghép điểm, homography, warp
+│   ├── layout.py              # đọc và kiểm tra layout.json, đáp án
+│   ├── bubbles.py             # tỷ lệ mực, phân loại từng câu
+│   ├── grade.py               # tính điểm (chưa có)
+│   ├── visualize.py           # vẽ kết quả lên phiếu (chưa có)
+│   └── pipeline.py            # nối các bước (chưa có)
+├── scripts/
+│   └── measure_layout.py      # đo tọa độ ô từ template, sinh layout.json
 ├── templates/
-│   ├── template.png           # phiếu mẫu không tô
-│   └── layout.json            # tọa độ tương đối từng câu/lựa chọn
-│
+│   ├── template.png           # phiếu trống, 1653×2339 px
+│   └── layout.json            # tâm và bán kính 160 ô, đơn vị pixel
 ├── answer_keys/
-│   └── de_01.json             # đáp án chuẩn, tách khỏi ảnh template
-│
+│   └── de_01.json             # đáp án mẫu
 ├── data/
-│   ├── samples/               # vài ảnh mẫu nhỏ để demo
-│   └── test_sets/
-│       ├── scan_chuan/
-│       ├── chup_nghieng/
-│       ├── thieu_sang/
-│       ├── but_chi_vs_bi/
-│       └── labels.csv         # đáp án thật từng ảnh, để đánh giá (mục 5)
-│
-├── notebooks/
-│   ├── 01_preprocess_align.ipynb
-│   ├── 02_template_layout.ipynb
-│   ├── 03_bubble_grading.ipynb
-│   └── 04_evaluation.ipynb    # mục 5: độ chính xác, bảng so sánh
-│
-├── tests/
-│   └── test_grade.py          # test nhỏ cho fill_ratio, grade
-│
-└── reports/
-    ├── figures/               # ảnh keypoints, matches, overlay kết quả
-    └── results.csv
+│   ├── samples/               # ảnh mẫu để demo
+│   └── test_sets/             # ảnh đánh giá theo điều kiện chụp, labels.csv
+├── notebooks/                 # ghi chú và thử nghiệm từng bước
+├── tests/                     # kiểm thử
+└── reports/                   # báo cáo, hình và bảng kết quả
 ```
 
+## Hướng phát triển
+
+Các hướng có thể bổ sung sau khi hoàn thiện dự án:
+
+- Đo giới hạn của ảnh đầu vào (độ phân giải, góc nghiêng, độ mờ, ánh sáng) bằng code thử nghiệm và ảnh chụp thật, từ đó đưa ra khuyến nghị chụp ảnh cho người dùng.
+- Tự phát hiện ảnh căn chỉnh sai và yêu cầu chụp lại.
+- Đọc số báo danh và mã đề để tự chọn file đáp án.
+
 ## Kết quả
+
+Chưa có số liệu trên ảnh chụp thật. Bảng độ chính xác theo từng điều kiện chụp sẽ được bổ sung sau bước đánh giá.
