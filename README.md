@@ -19,7 +19,7 @@ Chương trình đọc ảnh chụp hoặc scan phiếu trả lời trắc nghi�
  → chấm điểm → vẽ kết quả       
 ```
 
-SIFT là phương pháp chính; ORB để dự phòng và so sánh.
+SIFT là phương pháp chính. Nếu kết quả không hợp lệ (ít hơn 20 cặp điểm khớp, các điểm không trải đều trên phiếu, hoặc hình dạng phiếu bất thường) thì thử ORB. Cả hai không đạt thì chương trình báo lỗi và yêu cầu chụp lại.
 
 ## Yêu cầu đối với ảnh đầu vào
 
@@ -56,7 +56,7 @@ Theo thiết kế, chỉ câu `VALID` và khớp đáp án mới được tính 
 ### Hạn chế hiện tại
 
 - Chưa đọc số báo danh và mã đề; người dùng tự chọn file đáp án.
-- Chưa tự phát hiện ảnh căn chỉnh sai. Ảnh quá mờ hoặc sai mẫu phiếu có thể cho kết quả sai mà không báo lỗi.
+- Ảnh căn chỉnh không đạt sẽ bị từ chối, nhưng ngưỡng kiểm tra mới được thử trên ảnh giả.
 - Chưa xác định giới hạn về độ phân giải, góc chụp, độ nét và ánh sáng của ảnh đầu vào.
 
 ## File đáp án
@@ -83,23 +83,36 @@ pip install -r requirements.txt
 
 ## Cách dùng
 
-Đọc các ô đã tô, chạy từ thư mục gốc (thay `phieu.jpg` bằng ảnh của bạn):
+**Giao diện web:** chạy lệnh dưới rồi mở địa chỉ hiện ở terminal (thường là http://127.0.0.1:7860).
 
-```python
-import cv2
-from src.align import img_align
-from src.bubbles import read_sheet
-from src.config import TEMPLATE_PATH
-from src.layout import load_layout
-from src.preprocess import preprocess
+```powershell
+python app.py
+```
 
-scan = cv2.imread("phieu.jpg", cv2.IMREAD_GRAYSCALE)
-template = cv2.imread(str(TEMPLATE_PATH), cv2.IMREAD_GRAYSCALE)
+**Dòng lệnh:** chấm một ảnh và lưu ảnh kết quả.
 
-aligned = img_align(scan, template, "sift")
-binary = preprocess(cv2.cvtColor(aligned, cv2.COLOR_GRAY2BGR), "gaussian")
-results = read_sheet(binary, load_layout())
-print(results[1])  # trạng thái, lựa chọn và tỷ lệ mực của câu 1
+```powershell
+python -m src.pipeline phieu.jpg answer_keys/de_01.json ket_qua.jpg
+```
+
+**Ảnh thử:** `data/samples/phieu_gia.jpg` là phiếu giả do `scripts/make_sample.py` tạo, chấm với `de_01.json` được 9/10.
+
+**Kiểm thử:**
+
+```powershell
+python -m unittest tests.test_grade tests.test_pipeline -v
+```
+
+**Notebook:** `notebooks/` minh họa từng bước (01 căn chỉnh, 02 tọa độ ô, 03 chấm điểm, 04 đánh giá) bằng cách gọi hàm trong `src/` và `scripts/`; chương trình không phụ thuộc vào notebook. Mở bằng VS Code hoặc Jupyter, cần cài thêm kernel:
+
+```powershell
+pip install ipykernel
+```
+
+**Đánh giá trên ảnh thật:** đặt ảnh vào thư mục con của `data/test_sets/`, ghi nhãn vào `labels.csv` theo hướng dẫn ở đầu file `scripts/evaluate.py`, rồi chạy:
+
+```powershell
+python scripts/evaluate.py
 ```
 
 Khi đổi mẫu phiếu, thay `templates/template.png`, sửa các hằng số đầu file `scripts/measure_layout.py` và `N_QUESTIONS` trong `src/config.py`, rồi đo lại tọa độ:
@@ -107,8 +120,6 @@ Khi đổi mẫu phiếu, thay `templates/template.png`, sửa các hằng số 
 ```powershell
 python scripts/measure_layout.py
 ```
-
-Giao diện Gradio (`python app.py`) sẽ có khi hoàn thành `app.py`.
 
 ## Cấu trúc thư mục
 
@@ -122,11 +133,13 @@ Project_I_OMR/
 │   ├── align.py               # SIFT/ORB, ghép điểm, homography, warp
 │   ├── layout.py              # đọc và kiểm tra layout.json, đáp án
 │   ├── bubbles.py             # tỷ lệ mực, phân loại từng câu
-│   ├── grade.py               # tính điểm (chưa có)
-│   ├── visualize.py           # vẽ kết quả lên phiếu (chưa có)
-│   └── pipeline.py            # nối các bước (chưa có)
+│   ├── grade.py               # tính điểm
+│   ├── visualize.py           # vẽ kết quả lên phiếu
+│   └── pipeline.py            # nối các bước
 ├── scripts/
-│   └── measure_layout.py      # đo tọa độ ô từ template, sinh layout.json
+│   ├── measure_layout.py      # đo tọa độ ô từ template, sinh layout.json
+│   ├── make_sample.py         # tạo ảnh phiếu giả để thử
+│   └── evaluate.py            # đánh giá trên data/test_sets
 ├── templates/
 │   ├── template.png           # phiếu trống, 1653×2339 px
 │   └── layout.json            # tâm và bán kính 160 ô, đơn vị pixel
@@ -145,7 +158,6 @@ Project_I_OMR/
 Các hướng có thể bổ sung sau khi hoàn thiện dự án:
 
 - Đo giới hạn của ảnh đầu vào (độ phân giải, góc nghiêng, độ mờ, ánh sáng) bằng code thử nghiệm và ảnh chụp thật, từ đó đưa ra khuyến nghị chụp ảnh cho người dùng.
-- Tự phát hiện ảnh căn chỉnh sai và yêu cầu chụp lại.
 - Đọc số báo danh và mã đề để tự chọn file đáp án.
 
 ## Kết quả
